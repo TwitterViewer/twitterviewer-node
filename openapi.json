@@ -1,0 +1,2298 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TwitterViewer API",
+    "version": "1.0.0",
+    "description": "Read public X (Twitter) posts, threads, profiles and replies as JSON, Markdown, text or PDF. Independent service, not the official X API. All X access is read-only.\n\n## Authentication\n\nSend an API key as `Authorization: Bearer tv_live_…`. API access is part of Plus: keys are created on the account page by Plus accounts and shown once, and a key whose account no longer has Plus gets 402 with details.reason PLUS_REQUIRED. The CLI login operations need no key, but only a Plus account can approve one. CORS is open for the operations that take a key.\n\n## Credits\n\n- 1 credit = 1 post returned. A quoted post counts as one more post. Author profile data is free.\n- A repeated request by the same account within 10 minutes returns the first result and is not charged again (many HTTP libraries resend GET requests on their own). Same request means: convert, the same link (case-insensitive) with the same scope, max, replies and reposts, where changing format or stats does not matter and PDF is tracked separately; replies, the same post and max.\n- If that result was partial (limited by the balance, or a free website preview of a conversion) and the account now has credits, the request is treated as new and charged.\n- An identical request sent while the first is still running waits for it and gets its result without a second charge. If it is still running after a minute, the answer is 503 with retryAfterSec and details.reason = IN_PROGRESS.\n- Errors and empty results are free.\n- With a zero balance, billable calls fail with 402 before anything is fetched (a repeat within the 10 minutes still returns the earlier result).\n- Replies return only as many posts as the balance covers. A post or thread conversion that costs more than the balance fails with 402 and nothing is charged. A profile conversion requests at most as many posts as the balance, and still fails with 402 if quoted posts push the cost above it.\n- Plus adds 3,000 credits a month. Unused sign-up credits (50, never expiring) can be spent through the API once the account is on Plus.\n\n## Rate limits\n\nCounted per account over all keys and MCP: 30 requests a minute. Every authenticated request counts, including failed ones and the balance check. x-ratelimit-remaining reports what is left.\n\n## Errors\n\nEvery error body is `{ \"error\": { \"code\", \"message\", \"retryAfterSec?\", \"details?\" } }`. Branch on error.code and details.reason, not on message. The ErrorCode schema lists every code the service defines; x-error-codes gives each status.\n\n## Domain swap\n\nReplacing x.com with this host in a post or profile address, with the Authorization header and an Accept header that does not include text/html, is the same operation as the /api/v1/swap paths. Browser code calling from another origin should use the /api/v1/swap paths.",
+    "contact": {
+      "email": "support@twitterviewer.ai",
+      "url": "https://twitterviewer.ai/contact"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://twitterviewer.ai"
+    }
+  ],
+  "externalDocs": {
+    "description": "API Docs",
+    "url": "https://twitterviewer.ai/docs/api"
+  },
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "API",
+      "description": "Operations authenticated with an API key"
+    },
+    {
+      "name": "CLI login",
+      "description": "Device-code login used by the twitterviewer command line. No key needed."
+    }
+  ],
+  "paths": {
+    "/api/v1/convert": {
+      "get": {
+        "operationId": "convertByQuery",
+        "tags": [
+          "API"
+        ],
+        "summary": "Convert a post, thread or profile (query parameters)",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "description": "A link to an X post or profile (x.com or twitter.com), or an @handle.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Post links only. thread (default): the author's connected posts. post: only the linked post. conversation: the thread plus the first page of replies. Profile links always return recent posts.",
+            "schema": {
+              "default": "thread",
+              "type": "string",
+              "enum": [
+                "thread",
+                "post",
+                "conversation"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "Output format. markdown, obsidian and text come back as a plain body only when the Accept header asks for text/markdown or text/plain; otherwise the response is JSON. When omitted: markdown if the Accept header asks for text/markdown or text/plain, otherwise json.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "obsidian",
+                "text",
+                "json",
+                "pdf"
+              ]
+            }
+          },
+          {
+            "name": "stats",
+            "in": "query",
+            "required": false,
+            "description": "Engagement numbers in the rendered document: all posts, the first post only, or none. The JSON posts always carry their counts.",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "root",
+                "off"
+              ]
+            }
+          },
+          {
+            "name": "max",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: how many recent posts, 20 by default, up to 200. Fewer can come back.",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "replies",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: include the account's replies. In a query string, false, 0, off, no or an empty value mean false; anything else means true. In a JSON body send a real boolean.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "reposts",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: include reposts. In a query string, false, 0, off, no or an empty value mean false; anything else means true. In a JSON body send a real boolean.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "paper",
+            "in": "query",
+            "required": false,
+            "description": "Page size for format=pdf.",
+            "schema": {
+              "default": "a4",
+              "type": "string",
+              "enum": [
+                "a4",
+                "letter"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The converted content. The content type depends on format and, for /api/v1/convert, on the Accept header.",
+            "headers": {
+              "x-credits-charged": {
+                "$ref": "#/components/headers/CreditsCharged"
+              },
+              "x-credits-remaining": {
+                "$ref": "#/components/headers/CreditsRemaining"
+              },
+              "x-ratelimit-remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "x-posts-returned": {
+                "$ref": "#/components/headers/PostsReturned"
+              },
+              "content-disposition": {
+                "$ref": "#/components/headers/ContentDisposition"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConvertResult"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "402": {
+            "$ref": "#/components/responses/Error402"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error501"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "convert",
+        "tags": [
+          "API"
+        ],
+        "summary": "Convert a post, thread or profile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The converted content. The content type depends on format and, for /api/v1/convert, on the Accept header.",
+            "headers": {
+              "x-credits-charged": {
+                "$ref": "#/components/headers/CreditsCharged"
+              },
+              "x-credits-remaining": {
+                "$ref": "#/components/headers/CreditsRemaining"
+              },
+              "x-ratelimit-remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "x-posts-returned": {
+                "$ref": "#/components/headers/PostsReturned"
+              },
+              "content-disposition": {
+                "$ref": "#/components/headers/ContentDisposition"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConvertResult"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "402": {
+            "$ref": "#/components/responses/Error402"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error501"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/replies": {
+      "get": {
+        "operationId": "listReplies",
+        "tags": [
+          "API"
+        ],
+        "summary": "Read the replies under a post",
+        "description": "max is 20 by default, up to 100; fewer can come back.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "description": "A link to an X post.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "max",
+            "in": "query",
+            "required": false,
+            "description": "How many replies to return.",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replies to the post",
+            "headers": {
+              "x-credits-charged": {
+                "$ref": "#/components/headers/CreditsCharged"
+              },
+              "x-credits-remaining": {
+                "$ref": "#/components/headers/CreditsRemaining"
+              },
+              "x-ratelimit-remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepliesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "402": {
+            "$ref": "#/components/responses/Error402"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error501"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/credits": {
+      "get": {
+        "operationId": "getCredits",
+        "tags": [
+          "API"
+        ],
+        "summary": "Credit balance (free)",
+        "responses": {
+          "200": {
+            "description": "Balance by source",
+            "headers": {
+              "x-credits-charged": {
+                "$ref": "#/components/headers/CreditsCharged"
+              },
+              "x-credits-remaining": {
+                "$ref": "#/components/headers/CreditsRemaining"
+              },
+              "x-ratelimit-remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditBalance"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "402": {
+            "$ref": "#/components/responses/Error402"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/swap/{handle}": {
+      "get": {
+        "operationId": "swapProfile",
+        "tags": [
+          "API"
+        ],
+        "summary": "Recent posts of a profile, by address",
+        "parameters": [
+          {
+            "name": "handle",
+            "in": "path",
+            "required": true,
+            "description": "X username, with or without @. Names used by pages of this site return 404.",
+            "schema": {
+              "type": "string",
+              "pattern": "^@?[A-Za-z0-9_]{1,15}$"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Post links only. thread (default): the author's connected posts. post: only the linked post. conversation: the thread plus the first page of replies. Profile links always return recent posts.",
+            "schema": {
+              "default": "thread",
+              "type": "string",
+              "enum": [
+                "thread",
+                "post",
+                "conversation"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "Default markdown. json returns the same body as convert; the Accept header does not change the format here.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "obsidian",
+                "text",
+                "json",
+                "pdf"
+              ],
+              "default": "markdown"
+            }
+          },
+          {
+            "name": "stats",
+            "in": "query",
+            "required": false,
+            "description": "Engagement numbers in the rendered document: all posts, the first post only, or none. The JSON posts always carry their counts.",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "root",
+                "off"
+              ]
+            }
+          },
+          {
+            "name": "max",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: how many recent posts, 20 by default, up to 200. Fewer can come back.",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "replies",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: include the account's replies. In a query string, false, 0, off, no or an empty value mean false; anything else means true. In a JSON body send a real boolean.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "reposts",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: include reposts. In a query string, false, 0, off, no or an empty value mean false; anything else means true. In a JSON body send a real boolean.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "paper",
+            "in": "query",
+            "required": false,
+            "description": "Page size for format=pdf.",
+            "schema": {
+              "default": "a4",
+              "type": "string",
+              "enum": [
+                "a4",
+                "letter"
+              ]
+            }
+          },
+          {
+            "name": "thread",
+            "in": "query",
+            "required": false,
+            "description": "thread=off is the same as scope=post (ignored when scope is given).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "off"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The converted content. The content type depends on format and, for /api/v1/convert, on the Accept header.",
+            "headers": {
+              "x-credits-charged": {
+                "$ref": "#/components/headers/CreditsCharged"
+              },
+              "x-credits-remaining": {
+                "$ref": "#/components/headers/CreditsRemaining"
+              },
+              "x-ratelimit-remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "x-posts-returned": {
+                "$ref": "#/components/headers/PostsReturned"
+              },
+              "content-disposition": {
+                "$ref": "#/components/headers/ContentDisposition"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConvertResult"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "402": {
+            "$ref": "#/components/responses/Error402"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error501"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/swap/{handle}/status/{id}": {
+      "get": {
+        "operationId": "swapPost",
+        "tags": [
+          "API"
+        ],
+        "summary": "A post or thread, by address",
+        "parameters": [
+          {
+            "name": "handle",
+            "in": "path",
+            "required": true,
+            "description": "X username, with or without @. Names used by pages of this site return 404.",
+            "schema": {
+              "type": "string",
+              "pattern": "^@?[A-Za-z0-9_]{1,15}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Post id",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,25}$"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Post links only. thread (default): the author's connected posts. post: only the linked post. conversation: the thread plus the first page of replies. Profile links always return recent posts.",
+            "schema": {
+              "default": "thread",
+              "type": "string",
+              "enum": [
+                "thread",
+                "post",
+                "conversation"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "Default markdown. json returns the same body as convert; the Accept header does not change the format here.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "obsidian",
+                "text",
+                "json",
+                "pdf"
+              ],
+              "default": "markdown"
+            }
+          },
+          {
+            "name": "stats",
+            "in": "query",
+            "required": false,
+            "description": "Engagement numbers in the rendered document: all posts, the first post only, or none. The JSON posts always carry their counts.",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "root",
+                "off"
+              ]
+            }
+          },
+          {
+            "name": "max",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: how many recent posts, 20 by default, up to 200. Fewer can come back.",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "replies",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: include the account's replies. In a query string, false, 0, off, no or an empty value mean false; anything else means true. In a JSON body send a real boolean.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "reposts",
+            "in": "query",
+            "required": false,
+            "description": "Profile links only: include reposts. In a query string, false, 0, off, no or an empty value mean false; anything else means true. In a JSON body send a real boolean.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "paper",
+            "in": "query",
+            "required": false,
+            "description": "Page size for format=pdf.",
+            "schema": {
+              "default": "a4",
+              "type": "string",
+              "enum": [
+                "a4",
+                "letter"
+              ]
+            }
+          },
+          {
+            "name": "thread",
+            "in": "query",
+            "required": false,
+            "description": "thread=off is the same as scope=post (ignored when scope is given).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "off"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The converted content. The content type depends on format and, for /api/v1/convert, on the Accept header.",
+            "headers": {
+              "x-credits-charged": {
+                "$ref": "#/components/headers/CreditsCharged"
+              },
+              "x-credits-remaining": {
+                "$ref": "#/components/headers/CreditsRemaining"
+              },
+              "x-ratelimit-remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "x-posts-returned": {
+                "$ref": "#/components/headers/PostsReturned"
+              },
+              "content-disposition": {
+                "$ref": "#/components/headers/ContentDisposition"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConvertResult"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "402": {
+            "$ref": "#/components/responses/Error402"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error501"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/cli/device": {
+      "post": {
+        "operationId": "startCliLogin",
+        "tags": [
+          "CLI login"
+        ],
+        "summary": "Start a device-code login",
+        "security": [],
+        "description": "Limited to 30 starts an hour per IP address.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Codes to show the user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/api/v1/cli/device/token": {
+      "post": {
+        "operationId": "pollCliLogin",
+        "tags": [
+          "CLI login"
+        ],
+        "summary": "Poll for the API key",
+        "security": [],
+        "description": "Wait the interval between polls. The key is returned once; only a Plus account with a free key slot can approve the code. A device code allows 200 polls in 15 minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved: the new API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API key matching ^tv_live_[A-Za-z0-9]{32}$"
+      }
+    },
+    "schemas": {
+      "UserLite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "Username without @"
+          },
+          "name": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "verifiedType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "blue",
+                  "business",
+                  "government"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "name",
+          "avatarUrl",
+          "verified",
+          "verifiedType",
+          "protected"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "Username without @"
+          },
+          "name": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "verifiedType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "blue",
+                  "business",
+                  "government"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "bannerUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bio": {
+            "type": "string"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "followers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "following": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "postsCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "likesCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mediaCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pinnedTweetIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "name",
+          "avatarUrl",
+          "verified",
+          "verifiedType",
+          "protected",
+          "bannerUrl",
+          "bio",
+          "location",
+          "website",
+          "followers",
+          "following",
+          "postsCount",
+          "likesCount",
+          "mediaCount",
+          "createdAt",
+          "pinnedTweetIds"
+        ]
+      },
+      "VideoVariant": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "video/mp4",
+              "application/x-mpegURL"
+            ]
+          },
+          "bitrate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "contentType",
+          "bitrate",
+          "width",
+          "height"
+        ]
+      },
+      "Media": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "video",
+              "gif"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Photo address; cover image for video and GIF"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "altText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMs": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoVariant"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "width",
+          "height",
+          "altText",
+          "durationMs",
+          "variants"
+        ]
+      },
+      "Article": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "Article body as Markdown; preview text when the body is not available"
+          },
+          "coverUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "markdown",
+          "coverUrl",
+          "url"
+        ]
+      },
+      "Poll": {
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "votes": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "votes"
+              ]
+            }
+          },
+          "totalVotes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ended": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "options",
+          "totalVotes",
+          "endsAt",
+          "ended"
+        ]
+      },
+      "Card": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "description",
+          "domain",
+          "imageUrl"
+        ]
+      },
+      "Tweet": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserLite"
+          },
+          "text": {
+            "type": "string"
+          },
+          "lang": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replyCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repostCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "likeCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quoteCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bookmarkCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "viewCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Media"
+            }
+          },
+          "quoted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tweet"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repostedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserLite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inReplyTo": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "tweetId": {
+                    "type": "string"
+                  },
+                  "handle": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tweetId",
+                  "handle"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conversationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Article"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "poll": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Poll"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "communityNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sensitive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "author",
+          "text",
+          "lang",
+          "createdAt",
+          "replyCount",
+          "repostCount",
+          "likeCount",
+          "quoteCount",
+          "bookmarkCount",
+          "viewCount",
+          "media",
+          "quoted",
+          "repostedBy",
+          "inReplyTo",
+          "conversationId",
+          "pinned"
+        ]
+      },
+      "Billing": {
+        "type": "object",
+        "properties": {
+          "charged": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "remaining": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "charged",
+          "remaining"
+        ]
+      },
+      "ConvertResult": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "post",
+              "thread",
+              "conversation",
+              "profile"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              },
+              {
+                "$ref": "#/components/schemas/UserLite"
+              }
+            ],
+            "description": "Full profile when available, otherwise the short form"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "The document as Markdown, or Obsidian Markdown when format=obsidian"
+          },
+          "text": {
+            "type": "string",
+            "description": "The same content as plain text"
+          },
+          "posts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tweet"
+            }
+          },
+          "replies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tweet"
+            },
+            "description": "Filled only for scope=conversation"
+          },
+          "postsReturned": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Posts, replies and quoted posts in this result; the credit cost of a first request"
+          },
+          "wordCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "credits": {
+            "$ref": "#/components/schemas/Billing"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "sourceUrl",
+          "author",
+          "markdown",
+          "text",
+          "posts",
+          "replies",
+          "postsReturned",
+          "wordCount",
+          "credits"
+        ]
+      },
+      "RepliesResult": {
+        "type": "object",
+        "properties": {
+          "sourceUrl": {
+            "type": "string"
+          },
+          "replies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tweet"
+            }
+          },
+          "postsReturned": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Length of replies. Quoted posts are not counted here but are charged"
+          },
+          "credits": {
+            "$ref": "#/components/schemas/Billing"
+          }
+        },
+        "required": [
+          "sourceUrl",
+          "replies",
+          "postsReturned",
+          "credits"
+        ]
+      },
+      "CreditBalance": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "unlimited": {
+            "type": "boolean"
+          },
+          "plan": {
+            "type": "object",
+            "properties": {
+              "remaining": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "granted": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "expiresAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "remaining",
+              "granted",
+              "expiresAt"
+            ]
+          },
+          "purchased": {
+            "type": "object",
+            "properties": {
+              "remaining": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "remaining"
+            ],
+            "description": "Credits that never expire, including the sign-up credits"
+          }
+        },
+        "required": [
+          "total",
+          "unlimited",
+          "plan",
+          "purchased"
+        ]
+      },
+      "DeviceStartResponse": {
+        "type": "object",
+        "properties": {
+          "deviceCode": {
+            "type": "string"
+          },
+          "userCode": {
+            "type": "string"
+          },
+          "verificationUri": {
+            "type": "string"
+          },
+          "verificationUriComplete": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Seconds"
+          },
+          "interval": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Seconds to wait between polls"
+          }
+        },
+        "required": [
+          "deviceCode",
+          "userCode",
+          "verificationUri",
+          "verificationUriComplete",
+          "expiresIn",
+          "interval"
+        ]
+      },
+      "DeviceTokenResponse": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "apiKey"
+        ]
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_INPUT",
+          "UNAUTHORIZED",
+          "FORBIDDEN",
+          "NOT_FOUND",
+          "PROTECTED",
+          "SUSPENDED",
+          "CONFLICT",
+          "LIMIT_REACHED",
+          "RATE_LIMITED",
+          "UPSTREAM",
+          "UNSUPPORTED",
+          "INTERNAL",
+          "TURNSTILE_FAILED",
+          "HUMAN_CHECK_REQUIRED",
+          "INVALID_OR_EXPIRED_TOKEN",
+          "EMAIL_SEND_FAILED",
+          "EMAIL_NOT_CONFIGURED",
+          "EMAIL_BLOCKED",
+          "SERVICE_UNAVAILABLE"
+        ]
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryAfterSec": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "details": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ConvertRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "A link to an X post or profile (x.com or twitter.com), or an @handle."
+          },
+          "scope": {
+            "default": "thread",
+            "type": "string",
+            "enum": [
+              "thread",
+              "post",
+              "conversation"
+            ],
+            "description": "Post links only. thread (default): the author's connected posts. post: only the linked post. conversation: the thread plus the first page of replies. Profile links always return recent posts."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "obsidian",
+              "text",
+              "json",
+              "pdf"
+            ],
+            "description": "Output format. markdown, obsidian and text come back as a plain body only when the Accept header asks for text/markdown or text/plain; otherwise the response is JSON. When omitted: markdown if the Accept header asks for text/markdown or text/plain, otherwise json."
+          },
+          "stats": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "all",
+              "root",
+              "off"
+            ],
+            "description": "Engagement numbers in the rendered document: all posts, the first post only, or none. The JSON posts always carry their counts."
+          },
+          "max": {
+            "default": 20,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Profile links only: how many recent posts, 20 by default, up to 200. Fewer can come back."
+          },
+          "replies": {
+            "default": false,
+            "type": "boolean",
+            "description": "Profile links only: include the account's replies. In a query string, false, 0, off, no or an empty value mean false; anything else means true. In a JSON body send a real boolean."
+          },
+          "reposts": {
+            "default": false,
+            "type": "boolean",
+            "description": "Profile links only: include reposts. In a query string, false, 0, off, no or an empty value mean false; anything else means true. In a JSON body send a real boolean."
+          },
+          "paper": {
+            "default": "a4",
+            "type": "string",
+            "enum": [
+              "a4",
+              "letter"
+            ],
+            "description": "Page size for format=pdf."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "DeviceStartRequest": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "DeviceTokenRequest": {
+        "type": "object",
+        "properties": {
+          "deviceCode": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "deviceCode"
+        ]
+      }
+    },
+    "headers": {
+      "CreditsCharged": {
+        "description": "Credits charged by this request",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "CreditsRemaining": {
+        "description": "Credits left after this request",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimitRemaining": {
+        "description": "Requests left in the current minute; absent for accounts without a limit",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "PostsReturned": {
+        "description": "Only on plain text and Markdown bodies: posts in the document, quoted posts included",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "ContentDisposition": {
+        "description": "Only on PDF responses: suggested file name. filename is an ASCII fallback; filename*=UTF-8'' carries the title in its own script (RFC 5987)",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "RetryAfter": {
+        "description": "Seconds to wait; sent when error.retryAfterSec is set",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "INVALID_INPUT. A parameter is missing or invalid, or the link is not an X post or profile. message describes the first problem.",
+        "x-error-codes": [
+          "INVALID_INPUT"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "UNAUTHORIZED. No API key, or the key is malformed, unknown or deleted. Nothing is fetched from X and nothing is charged.",
+        "x-error-codes": [
+          "UNAUTHORIZED"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error402": {
+        "description": "LIMIT_REACHED. details.reason is PLUS_REQUIRED (the account has no Plus plan; every operation that takes a key, and approving a CLI login, needs Plus) or INSUFFICIENT_CREDITS (with details.required and details.balance). Nothing is charged. Retrying does not help until the account has credits or the plan changes.",
+        "x-error-codes": [
+          "LIMIT_REACHED"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "PROTECTED / FORBIDDEN. PROTECTED: the X account is protected. FORBIDDEN (CLI login only): the login was denied (details.reason = DENIED) or a browser sent a cross-origin request.",
+        "x-error-codes": [
+          "PROTECTED",
+          "FORBIDDEN"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "NOT_FOUND. The post, account or address does not exist. For CLI login: the code expired or was already used (details.reason = EXPIRED).",
+        "x-error-codes": [
+          "NOT_FOUND"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "CONFLICT. CLI login: not approved yet (details.reason = PENDING, details.interval seconds). Keep polling.",
+        "x-error-codes": [
+          "CONFLICT"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error410": {
+        "description": "SUSPENDED. The X account is suspended.",
+        "x-error-codes": [
+          "SUSPENDED"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "RATE_LIMITED. Too many requests. Wait error.retryAfterSec seconds (also in the Retry-After header). details.policy and details.limit name the limit.",
+        "x-error-codes": [
+          "RATE_LIMITED"
+        ],
+        "headers": {
+          "retry-after": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error500": {
+        "description": "INTERNAL. Unexpected server error. Nothing is charged.",
+        "x-error-codes": [
+          "INTERNAL"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error501": {
+        "description": "UNSUPPORTED. No data source can serve this kind of request right now. Nothing is charged.",
+        "x-error-codes": [
+          "UNSUPPORTED"
+        ],
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error502": {
+        "description": "UPSTREAM. The X data source failed or is busy, or PDF rendering failed. Nothing is charged. Retry after error.retryAfterSec when present, otherwise after a few seconds.",
+        "x-error-codes": [
+          "UPSTREAM"
+        ],
+        "headers": {
+          "retry-after": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "SERVICE_UNAVAILABLE. A part of the service, such as PDF rendering, is unavailable. On convert, swap and replies, details.reason = IN_PROGRESS means the same request is still running: retry after error.retryAfterSec to get its result. Nothing is charged.",
+        "x-error-codes": [
+          "SERVICE_UNAVAILABLE"
+        ],
+        "headers": {
+          "retry-after": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-error-codes": {
+    "INVALID_INPUT": 400,
+    "UNAUTHORIZED": 401,
+    "FORBIDDEN": 403,
+    "NOT_FOUND": 404,
+    "PROTECTED": 403,
+    "SUSPENDED": 410,
+    "CONFLICT": 409,
+    "LIMIT_REACHED": 402,
+    "RATE_LIMITED": 429,
+    "UPSTREAM": 502,
+    "UNSUPPORTED": 501,
+    "INTERNAL": 500,
+    "TURNSTILE_FAILED": 403,
+    "HUMAN_CHECK_REQUIRED": 403,
+    "INVALID_OR_EXPIRED_TOKEN": 400,
+    "EMAIL_SEND_FAILED": 503,
+    "EMAIL_NOT_CONFIGURED": 503,
+    "EMAIL_BLOCKED": 403,
+    "SERVICE_UNAVAILABLE": 503
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "twitterviewer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "TypeScript SDK and command line client for the TwitterViewer API: read public X (Twitter) posts, threads, profiles and replies as JSON, Markdown, text or PDF.",
   "keywords": ["twitter", "x", "twitterviewer-api", "sdk", "cli", "markdown", "thread", "obsidian", "ai-agents", "twitterviewer"],
   "homepage": "https://twitterviewer.ai",

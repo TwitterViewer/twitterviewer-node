@@ -2,6 +2,8 @@
 
 TypeScript SDK and command line client for the [TwitterViewer](https://twitterviewer.ai) API: read public X (Twitter) posts, threads, Articles, profiles and replies as JSON, Markdown, text or PDF. All access is read-only. Independent service, not the official X API and not affiliated with X.
 
+**Just want to read X in a browser?** [twitterviewer.app](https://twitterviewer.app) is the TwitterViewer web app: paste a post link or @username to read public X posts, threads, replies and profiles, no X account needed. [twitterviewer.ai](https://twitterviewer.ai) is the developer API that this package calls.
+
 One package, two uses: `import { TwitterViewer } from 'twitterviewer'` is the SDK, `npx twitterviewer` is the CLI. Requires Node.js 20 or newer. No runtime dependencies.
 
 ## Install
